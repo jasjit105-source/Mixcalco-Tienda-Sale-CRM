@@ -27,6 +27,8 @@ const CASES = [
   ["yazminDaily", SQL.yazminDaily(), { fecha_inicio: D1, fecha_fin: D2 }],
   ["yazminTopCustomers", SQL.yazminTopCustomers(), { fecha_inicio: D1, fecha_fin: D2 }],
   ["yazminBigTickets", SQL.yazminBigTickets(), { fecha_inicio: D1, fecha_fin: D2 }],
+  ["commissionSummary", SQL.commissionSummary(), { fecha_inicio: D1, fecha_fin: D2 }],
+  ["commissionTickets", SQL.commissionTickets(), { fecha_inicio: D1, fecha_fin: D2 }],
   ["yazminStyleList", SQL.yazminStyleList(), {}],
   ["yazminStyleLinesAll", SQL.yazminStyleLines("517VE", false), {}],
   ["yazminStyleLinesRange", SQL.yazminStyleLines("517VE", true), { fecha_inicio: D1, fecha_fin: D2 }],

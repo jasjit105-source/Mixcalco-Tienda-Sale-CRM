@@ -184,6 +184,8 @@ stockAlerts:()=>"SELECT TOP 500 S.Articulo,S.Total_Stock,S.Cercu,S.Leona,S.Lucum
 predictionData:()=>"SELECT Fecha,SUM(Total_Sale) AS Total_Sale,SUM(Tickets) AS Tickets FROM(SELECT CONVERT(VARCHAR(10),FECHA,23) AS Fecha,ROUND(SUM(Cantidad*Precio_Venta),0) AS Total_Sale,COUNT(DISTINCT NO_REFEREN) AS Tickets FROM MOVS_CIRCUNVALACION WHERE Movimiento='TK' AND FECHA>='{{fecha1}}' AND FECHA<DATEADD(DAY,1,'{{fecha2}}') GROUP BY CONVERT(VARCHAR(10),FECHA,23) UNION ALL SELECT CONVERT(VARCHAR(10),FECHA,23),ROUND(SUM(Cantidad*Precio_Venta),0),COUNT(DISTINCT NO_REFEREN) FROM MOVS_LEONA WHERE Movimiento='TK' AND FECHA>='{{fecha1}}' AND FECHA<DATEADD(DAY,1,'{{fecha2}}') GROUP BY CONVERT(VARCHAR(10),FECHA,23) UNION ALL SELECT CONVERT(VARCHAR(10),FECHA,23),ROUND(SUM(Cantidad*Precio_Venta),0),COUNT(DISTINCT NO_REFEREN) FROM MOVS_LECUMBERRI WHERE Movimiento='TK' AND FECHA>='{{fecha1}}' AND FECHA<DATEADD(DAY,1,'{{fecha2}}') GROUP BY CONVERT(VARCHAR(10),FECHA,23) UNION ALL SELECT CONVERT(VARCHAR(10),FECHA,23),ROUND(SUM(Cantidad*Precio_Venta),0),COUNT(DISTINCT NO_REFEREN) FROM MOVS_CHINCONCUAC WHERE Movimiento='TK' AND FECHA>='{{fecha1}}' AND FECHA<DATEADD(DAY,1,'{{fecha2}}') GROUP BY CONVERT(VARCHAR(10),FECHA,23))X GROUP BY Fecha ORDER BY Fecha",
 
 fbAds:(art)=>{var as="(SELECT 'Circunvalacion' AS Store,M.FECHA,M.NO_REFEREN,M.Articulo,M.Cantidad,M.Precio_Venta,ISNULL(C.Costo,0) AS Cost FROM MOVS_CIRCUNVALACION M LEFT JOIN(SELECT Articulo,MAX(Costo) AS Costo FROM SAP_CC GROUP BY Articulo)C ON C.Articulo=M.Articulo WHERE M.FECHA>='{{fecha1}}' AND M.FECHA<DATEADD(DAY,1,'{{fecha2}}') UNION ALL SELECT 'Leona Vicario',M.FECHA,M.NO_REFEREN,M.Articulo,M.Cantidad,M.Precio_Venta,ISNULL(C.Costo,0) FROM MOVS_LEONA M LEFT JOIN(SELECT Articulo,MAX(Costo) AS Costo FROM SAP_CC GROUP BY Articulo)C ON C.Articulo=M.Articulo WHERE M.FECHA>='{{fecha1}}' AND M.FECHA<DATEADD(DAY,1,'{{fecha2}}'))";var tw="(SELECT DISTINCT 'Circunvalacion' AS Store,FECHA,NO_REFEREN FROM MOVS_CIRCUNVALACION WHERE Articulo='"+art+"' AND FECHA>='{{fecha1}}' AND FECHA<DATEADD(DAY,1,'{{fecha2}}') UNION SELECT DISTINCT 'Leona Vicario',FECHA,NO_REFEREN FROM MOVS_LEONA WHERE Articulo='"+art+"' AND FECHA>='{{fecha1}}' AND FECHA<DATEADD(DAY,1,'{{fecha2}}'))";var tt="(SELECT a.Store,a.FECHA,a.NO_REFEREN AS TicketNumber,SUM(a.Cantidad) AS TotalPCS,ROUND(SUM(a.Cantidad*a.Precio_Venta),0) AS TicketTotal,ROUND(SUM((a.Precio_Venta-a.Cost)*a.Cantidad),0) AS TicketProfit,CAST(CASE WHEN SUM(a.Cantidad*a.Precio_Venta)=0 THEN 0 ELSE ROUND(100.0*SUM((a.Precio_Venta-a.Cost)*a.Cantidad)/SUM(a.Cantidad*a.Precio_Venta),2)END AS DECIMAL(10,2)) AS ProfitPercentage FROM "+as+" a INNER JOIN "+tw+" t ON a.Store=t.Store AND a.FECHA=t.FECHA AND a.NO_REFEREN=t.NO_REFEREN GROUP BY a.Store,a.FECHA,a.NO_REFEREN)";return "SELECT Store,CONVERT(VARCHAR(10),FECHA,23) AS Fecha,TicketNumber,TotalPCS,TicketTotal,TicketProfit,ProfitPercentage,1 AS SortOrder FROM "+tt+" x UNION ALL SELECT Store+' TOTAL',NULL,NULL,SUM(TotalPCS),ROUND(SUM(TicketTotal),0),ROUND(SUM(TicketProfit),0),CAST(CASE WHEN SUM(TicketTotal)=0 THEN 0 ELSE ROUND(100.0*SUM(TicketProfit)/SUM(TicketTotal),2)END AS DECIMAL(10,2)),2 FROM "+tt+" y GROUP BY Store UNION ALL SELECT 'GRAND TOTAL',NULL,NULL,SUM(TotalPCS),ROUND(SUM(TicketTotal),0),ROUND(SUM(TicketProfit),0),CAST(CASE WHEN SUM(TicketTotal)=0 THEN 0 ELSE ROUND(100.0*SUM(TicketProfit)/SUM(TicketTotal),2)END AS DECIMAL(10,2)),3 FROM "+tt+" z ORDER BY SortOrder,Store,Fecha,TicketNumber"},
+commissionSummary:()=>"SELECT ISNULL(Vendedor,'') AS Vendedor,ROUND(SUM(Cantidad*Precio_Venta),2) AS Total_Sales,COUNT(DISTINCT NO_REFEREN) AS Tickets FROM MOVS_LEONA WHERE FECHA BETWEEN '{{fecha_inicio}}' AND '{{fecha_fin}}' AND Movimiento='TK' AND Vendedor IN ('MILA','YOANA','YULAY','SARAHI','E-COMMERCE') GROUP BY ISNULL(Vendedor,'')",
+commissionTickets:()=>"SELECT CONVERT(VARCHAR(10),FECHA,23) AS Fecha,NO_REFEREN AS Ticket,ISNULL(Vendedor,'') AS Vendedor,COUNT(*) AS Item_Count,ROUND(SUM(Cantidad*Precio_Venta),2) AS Total_Amount FROM MOVS_LEONA WHERE FECHA BETWEEN '{{fecha_inicio}}' AND '{{fecha_fin}}' AND Movimiento='TK' AND Vendedor IN ('MILA','YOANA','YULAY','SARAHI','E-COMMERCE') GROUP BY CONVERT(VARCHAR(10),FECHA,23),NO_REFEREN,ISNULL(Vendedor,'') ORDER BY CONVERT(VARCHAR(10),FECHA,23),NO_REFEREN",
 };
 /*SQL-END*/
 
@@ -1095,9 +1097,15 @@ var s26=st(null),corteStore=s26[0],setCorteStore=s26[1];
 var s27=st(null),corteReceipt=s27[0],setCorteReceipt=s27[1];
 
 var sRK=st(0),refreshKey=sRK[0],setRefreshKey=sRK[1];
+var sCF=st(monthStartLocal()),cmFrom=sCF[0],setCmFrom=sCF[1];
+var sCT=st(todayLocal()),cmTo=sCT[0],setCmTo=sCT[1];
+var sCR=st("0.5"),cmRate=sCR[0],setCmRate=sCR[1];
+var sCD=st(null),cmRes=sCD[0],setCmRes=sCD[1];
+var sCS=st("all"),cmSel=sCS[0],setCmSel=sCS[1];
+
 var fd=fmtD(date);
 var stores=["Circunvalacion","Jazmin","Leona Vicario","Lucumberri","Chinconcuac"];
-var tabs=[{id:"overview",l:"Overview"},{id:"tickets",l:"Tickets"},{id:"items",l:"Top Items"},{id:"report",l:"Sales Report"},{id:"yazmin",l:"Jazmin CRM"},{id:"allcust",l:"Customers"},{id:"inventory",l:"Inventory"},{id:"alerts",l:"Stock Alerts"},{id:"kardex",l:"Kardex"},{id:"deposits",l:"Deposits"},{id:"corte",l:"Cash Register"},{id:"styles",l:"Style Analysis"},{id:"excelphotos",l:"Excel Photos"},{id:"online",l:"Online Sale"},{id:"predict",l:"Prediction"},{id:"missingcost",l:"Missing Cost"},{id:"costupdate",l:"Cost Update"}];
+var tabs=[{id:"overview",l:"Overview"},{id:"tickets",l:"Tickets"},{id:"items",l:"Top Items"},{id:"report",l:"Sales Report"},{id:"yazmin",l:"Jazmin CRM"},{id:"commission",l:"Commissions"},{id:"allcust",l:"Customers"},{id:"inventory",l:"Inventory"},{id:"alerts",l:"Stock Alerts"},{id:"kardex",l:"Kardex"},{id:"deposits",l:"Deposits"},{id:"corte",l:"Cash Register"},{id:"styles",l:"Style Analysis"},{id:"excelphotos",l:"Excel Photos"},{id:"online",l:"Online Sale"},{id:"predict",l:"Prediction"},{id:"missingcost",l:"Missing Cost"},{id:"costupdate",l:"Cost Update"}];
 
 var prevDate=addDaysLocal(date,-7),fdPrev=fmtD(prevDate);
 var qStore=useQuery(SQL.storeSummary(),{fecha:fd},[fd,refreshKey]);
@@ -1660,6 +1668,14 @@ var s85=st("report"),rsView=s85[0],setRsView=s85[1];
 var rsAnOn=tab==="report"&&rsView==="analysis";
 var qMS=useQuery(SQL.monthlySales(),{fecha1:rsfd1,fecha2:rsfd2},[rsfd1,rsfd2,"ms",rsAnOn],rsAnOn);
 
+var doCommission=cb(function(){
+  setCmRes({loading:true});setCmSel("all");
+  var p={fecha_inicio:fmtD(cmFrom),fecha_fin:fmtD(cmTo)};
+  Promise.all([runQueryRetry(SQL.commissionSummary(),p),runQueryRetry(SQL.commissionTickets(),p)]).then(function(rs){
+    setCmRes({loading:false,summary:rs[0]||[],tickets:rs[1]||[]});
+  }).catch(function(e){setCmRes({loading:false,error:e.message})});
+},[cmFrom,cmTo]);
+
 var doKardex=cb(function(){
   if(!kardexArt.trim())return;setKardexLoading(true);setKardexErr(null);setKardexData(null);
   var q=SQL.kardex(kardexArt.trim().toUpperCase());
@@ -1767,6 +1783,57 @@ tab==="tickets"&&(showDetail?h(Panel,null,
 tab==="items"&&h(Panel,null,h(SH,{icon:Ic.Bar,title:"Top 20 Items",sub:"Date: "+date,gradient:"linear-gradient(135deg,#f59e0b,#fbbf24)"}),qTop.loading?h(Loading):qTop.error?h(Err,{msg:qTop.error}):h(React.Fragment,null,
   qTop.data&&qTop.data.length>0&&h(ResponsiveContainer,{width:"100%",height:Math.min(qTop.data.length*30+40,420)},h(BarChart,{data:qTop.data.slice(0,15),layout:"vertical",margin:{left:95}},h("defs",null,h("linearGradient",{id:"bg1",x1:"0",y1:"0",x2:"1",y2:"0"},h("stop",{offset:"0%",stopColor:"#8b5cf6"}),h("stop",{offset:"100%",stopColor:"#a78bfa"})),h("linearGradient",{id:"bg2",x1:"0",y1:"0",x2:"1",y2:"0"},h("stop",{offset:"0%",stopColor:"#10b981"}),h("stop",{offset:"100%",stopColor:"#34d399"}))),h(CartesianGrid,{stroke:T.bL,horizontal:false}),h(XAxis,{type:"number",tick:{fill:T.tt,fontSize:11},axisLine:false,tickLine:false,tickFormatter:function(v){return fmt(v)}}),h(YAxis,{type:"category",dataKey:"Item_Code",tick:{fill:T.ts,fontSize:10,fontWeight:600},axisLine:false,tickLine:false,width:85}),h(Tooltip,{content:h(CTip,null)}),h(Bar,{dataKey:"Total_Sales",fill:"url(#bg1)",radius:[0,8,8,0],name:"Sales",barSize:15}),h(Bar,{dataKey:"Total_Profit",fill:"url(#bg2)",radius:[0,8,8,0],name:"Profit",barSize:15}))),
   h("div",{style:{marginTop:20}}),h(DT,{columns:[imgCol,{header:tr("Code"),key:"Item_Code",mono:true,color:function(){return T.pr},bold:true},{header:tr("Description"),key:"Description"},{header:"Qty",align:"right",mono:true,render:function(r){return fN(nr(r.Total_Quantity))}},{header:"Revenue",align:"right",mono:true,render:function(r){return fmt(nr(r.Total_Sales))},color:function(){return T.pu}},{header:"Profit",align:"right",mono:true,render:function(r){return fmt(nr(r.Total_Profit))},color:function(){return T.gn}},{header:"Margin",align:"right",render:function(r){return h(PBadge,{value:nr(r.Profit_Percentage)})}},{header:"Stores",key:"Store_Count",align:"center",mono:true}],data:qTop.data}))),
+
+// COMMISSIONS
+tab==="commission"&&h(Panel,null,
+  h(SH,{icon:Ic.Usr,title:"Leona Vicario Commissions",sub:"Mila & Yoana: own sales commission + half of the rest's commission each",gradient:"linear-gradient(135deg,#f59e0b,#fbbf24)"}),
+  h("div",{style:{display:"flex",gap:14,flexWrap:"wrap",alignItems:"flex-end",marginBottom:20}},
+    h("div",null,h("label",{style:{fontSize:10,color:T.pr,display:"block",marginBottom:4,fontWeight:700,textTransform:"uppercase",letterSpacing:1}},"From"),h("input",{type:"date",value:cmFrom,onChange:function(e){setCmFrom(e.target.value)},style:{padding:"8px 14px",border:"1px solid "+T.border,borderRadius:10,fontSize:13,fontFamily:"inherit",outline:"none"}})),
+    h("div",null,h("label",{style:{fontSize:10,color:T.pr,display:"block",marginBottom:4,fontWeight:700,textTransform:"uppercase",letterSpacing:1}},"To"),h("input",{type:"date",value:cmTo,onChange:function(e){setCmTo(e.target.value)},style:{padding:"8px 14px",border:"1px solid "+T.border,borderRadius:10,fontSize:13,fontFamily:"inherit",outline:"none"}})),
+    h("div",null,h("label",{style:{fontSize:10,color:T.pr,display:"block",marginBottom:4,fontWeight:700,textTransform:"uppercase",letterSpacing:1}},"Commission %"),h("input",{type:"number",step:"0.1",min:"0",value:cmRate,onChange:function(e){setCmRate(e.target.value)},style:{padding:"8px 14px",border:"1px solid "+T.border,borderRadius:10,fontSize:13,fontFamily:"inherit",outline:"none",width:90}})),
+    h("button",{onClick:function(){doCommission()},style:{padding:"9px 22px",borderRadius:10,border:"none",background:"linear-gradient(135deg,#6366f1,#818cf8)",color:"#fff",fontSize:13,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}},"Calculate")),
+  (function(){
+    if(!cmRes)return h("div",{style:{color:T.tt,fontSize:13.5,padding:"14px 0"}},"Pick the dates and press Calculate.");
+    if(cmRes.loading)return h(Loading);
+    if(cmRes.error)return h(Err,{msg:cmRes.error});
+    var rate=parseFloat(cmRate)||0;
+    var fm2=function(x){return "$"+nr(x).toLocaleString("en-US",{maximumFractionDigits:2})};
+    var sums={};(cmRes.summary||[]).forEach(function(r){sums[String(r.Vendedor||"").trim().toUpperCase()]=nr(r.Total_Sales)});
+    var REST=["YULAY","SARAHI","E-COMMERCE"];
+    var mila=sums["MILA"]||0,yoana=sums["YOANA"]||0;
+    var rest=REST.reduce(function(s2,k){return s2+(sums[k]||0)},0);
+    var cRest=rest*rate/100;
+    var girls=[{n:"Mila",sales:mila,own:mila*rate/100,grad:"linear-gradient(135deg,#ec4899,#f472b6)"},{n:"Yoana",sales:yoana,own:yoana*rate/100,grad:"linear-gradient(135deg,#6366f1,#818cf8)"}];
+    var tks=(cmRes.tickets||[]).filter(function(t){return cmSel==="all"||String(t.Vendedor).toUpperCase()===cmSel});
+    var sellers=["all","MILA","YOANA"].concat(REST);
+    var csvRows=tks.map(function(t){return {Date:t.Fecha,Ticket:t.Ticket,Seller:t.Vendedor,Items:t.Item_Count,Amount:nr(t.Total_Amount),Commission:Math.round(nr(t.Total_Amount)*rate)/100}});
+    return h(React.Fragment,null,
+      h("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(270px,1fr))",gap:16,marginBottom:22}},
+        girls.map(function(g){return h("div",{key:g.n,style:{borderRadius:16,padding:"18px 22px",background:"#fff",border:"1px solid "+T.border,boxShadow:"0 2px 10px rgba(0,0,0,.04)"}},
+          h("div",{style:{display:"flex",alignItems:"center",gap:10,marginBottom:12}},h("div",{style:{width:34,height:34,borderRadius:10,background:g.grad,color:"#fff",display:"flex",alignItems:"center",justifyContent:"center",fontWeight:800,fontSize:15}},g.n[0]),h("div",{style:{fontWeight:800,fontSize:16}},g.n)),
+          h("div",{style:{fontSize:12.5,color:T.ts,display:"flex",justifyContent:"space-between",marginBottom:5}},h("span",null,"Own sales"),h("span",{style:{fontFamily:"'JetBrains Mono',monospace",fontWeight:700,color:T.tx}},fm2(g.sales))),
+          h("div",{style:{fontSize:12.5,color:T.ts,display:"flex",justifyContent:"space-between",marginBottom:5}},h("span",null,"Own commission ("+rate+"%)"),h("span",{style:{fontFamily:"'JetBrains Mono',monospace",fontWeight:700,color:T.tx}},fm2(g.own))),
+          h("div",{style:{fontSize:12.5,color:T.ts,display:"flex",justifyContent:"space-between",marginBottom:10}},h("span",null,"+ half of rest's commission"),h("span",{style:{fontFamily:"'JetBrains Mono',monospace",fontWeight:700,color:T.tx}},fm2(cRest/2))),
+          h("div",{style:{borderTop:"1px dashed "+T.border,paddingTop:10,display:"flex",justifyContent:"space-between",alignItems:"center"}},h("span",{style:{fontSize:11,fontWeight:800,textTransform:"uppercase",letterSpacing:1,color:T.pr}},"Total commission"),h("span",{style:{fontFamily:"'JetBrains Mono',monospace",fontWeight:800,fontSize:19,color:T.gn}},fm2(g.own+cRest/2))))}),
+        h("div",{style:{borderRadius:16,padding:"18px 22px",background:"rgba(100,116,139,.04)",border:"1px dashed "+T.border}},
+          h("div",{style:{fontWeight:800,fontSize:14,marginBottom:12,color:T.ts}},"Rest of sales (commission split 50/50)"),
+          REST.map(function(k){return h("div",{key:k,style:{fontSize:12.5,color:T.ts,display:"flex",justifyContent:"space-between",marginBottom:5}},h("span",null,k),h("span",{style:{fontFamily:"'JetBrains Mono',monospace",fontWeight:700,color:T.tx}},fm2(sums[k]||0)))}),
+          h("div",{style:{borderTop:"1px dashed "+T.border,paddingTop:10,marginTop:6}},
+            h("div",{style:{fontSize:12.5,color:T.ts,display:"flex",justifyContent:"space-between",marginBottom:5}},h("span",null,"Total rest sales"),h("span",{style:{fontFamily:"'JetBrains Mono',monospace",fontWeight:700,color:T.tx}},fm2(rest))),
+            h("div",{style:{fontSize:12.5,color:T.ts,display:"flex",justifyContent:"space-between"}},h("span",null,"Commission ("+rate+"%) to split"),h("span",{style:{fontFamily:"'JetBrains Mono',monospace",fontWeight:700,color:T.am}},fm2(cRest)))))),
+      h("div",{style:{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",marginBottom:12}},
+        h("div",{style:{fontWeight:800,fontSize:14,marginRight:6}},"All tickets ("+tks.length+")"),
+        sellers.map(function(s2){return h(TabBtn,{key:s2,active:cmSel===s2,label:s2==="all"?"All":s2,onClick:function(){setCmSel(s2)}})}),
+        h("div",{style:{marginLeft:"auto"}},h(CSVBtn,{rows:csvRows,name:"leona_commissions_"+fmtD(cmFrom)+"_"+fmtD(cmTo)}))),
+      h(DT,{columns:[
+        {header:"Date",key:"Fecha",mono:true},
+        {header:"Ticket #",mono:true,render:function(r){return h("span",{onClick:function(){setTab("tickets");doLookup(String(r.Ticket),"Leona Vicario",fmtD(r.Fecha))},style:{color:T.pr,cursor:"pointer",fontWeight:700,textDecoration:"underline",textDecorationStyle:"dotted",textUnderlineOffset:3}},r.Ticket)}},
+        {header:"Seller",key:"Vendedor",bold:true},
+        {header:"Items",key:"Item_Count",align:"center",mono:true},
+        {header:"Amount",align:"right",mono:true,render:function(r){return fm2(nr(r.Total_Amount))},color:function(){return T.pu}},
+        {header:"Commission ("+rate+"%)",align:"right",mono:true,render:function(r){return fm2(Math.round(nr(r.Total_Amount)*rate)/100)},color:function(){return T.gn}}
+      ],data:tks,empty:"No tickets in this range"}));
+  })()),
 
 // YAZMIN CRM
 tab==="allcust"&&h(Panel,null,
