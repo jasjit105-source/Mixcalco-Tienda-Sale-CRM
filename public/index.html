@@ -964,11 +964,12 @@ function StyleReport(props){
   if(!data.length)return h("div",{style:{textAlign:"center",padding:40,color:T.tt,fontSize:14}},"No sales for these styles in the selected period");
   var byArt={};
   data.forEach(function(r){
-    if(!byArt[r.Articulo])byArt[r.Articulo]={art:r.Articulo,stores:{},totQty:0,totRev:0,totProfit:0};
+    if(!byArt[r.Articulo])byArt[r.Articulo]={art:r.Articulo,stores:{},totQty:0,totRev:0,totProfit:0,totCost:0};
     byArt[r.Articulo].stores[r.Store]={qty:nr(r.Qty),rev:nr(r.Revenue),profit:nr(r.Profit),margin:nr(r.MarginPct)};
     byArt[r.Articulo].totQty+=nr(r.Qty);
     byArt[r.Articulo].totRev+=nr(r.Revenue);
     byArt[r.Articulo].totProfit+=nr(r.Profit);
+    byArt[r.Articulo].totCost+=nr(r.TotalCost);
   });
   var arts=Object.values(byArt).sort(function(a,b){return b.totRev-a.totRev});
   var grandQty=arts.reduce(function(s,a){return s+a.totQty},0);
@@ -989,6 +990,8 @@ function StyleReport(props){
       {header:"Lecum",align:"right",mono:true,render:function(r){var s=r.stores.Lecumberri;return s?fN(s.qty):"-"}},
       {header:"Chinco",align:"right",mono:true,render:function(r){var s=r.stores.Chinconcuac;return s?fN(s.qty):"-"}},
       {header:"Total Pzas",align:"right",mono:true,bold:true,render:function(r){return fN(r.totQty)}},
+      {header:"Unit Cost",align:"right",mono:true,render:function(r){return r.totQty>0?"$"+(r.totCost/r.totQty).toLocaleString("en-US",{maximumFractionDigits:2}):"-"},color:function(){return T.tt}},
+      {header:"Avg Price",align:"right",mono:true,render:function(r){return r.totQty>0?"$"+(r.totRev/r.totQty).toLocaleString("en-US",{maximumFractionDigits:2}):"-"},color:function(){return T.am}},
       {header:"Revenue",align:"right",mono:true,render:function(r){return fmt(r.totRev)},color:function(){return T.pu}},
       {header:"Profit",align:"right",mono:true,render:function(r){return fmt(r.totProfit)},color:function(){return T.gn}},
       {header:"Margin",align:"right",render:function(r){return h(PBadge,{value:r.totRev>0?r.totProfit/r.totRev*100:0})}}
