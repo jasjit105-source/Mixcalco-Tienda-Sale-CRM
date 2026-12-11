@@ -1292,8 +1292,8 @@ useEffect(function(){if(tab==="tickets")loadTickets();},[tab,fd]);
 useEffect(function(){if(tab==="online"&&!olData&&!olLoading)doOnlineSales();},[tab]);
 
 var doLookup=cb(function(ticket,store,fecha){
-  setDetailLoading(true);setShowDetail({ticket:ticket,store:store});
   var useDate=fecha||fd;
+  setDetailLoading(true);setShowDetail({ticket:ticket,store:store,fecha:useDate});
   (async function(){try{
     var found=null;
     if(store){found=await runQuery(SQL.ticketDetail(null,ticket,store),{fecha:useDate})}
@@ -1301,6 +1301,74 @@ var doLookup=cb(function(ticket,store,fecha){
     setDetailData(found||[]);
   }catch(e){setDetailData([])}setDetailLoading(false)})();
 },[fd]);
+
+var tkFecha=function(){var f=String((showDetail&&showDetail.fecha)||fd);return f.length===8?f.slice(0,4)+"-"+f.slice(4,6)+"-"+f.slice(6,8):f;};
+var ticketPdf=function(){
+  if(!detailData||!detailData.length||!showDetail)return;
+  var L=detailData,d0=L[0];
+  var cn="",cp="",sv="";
+  L.forEach(function(l){
+    if(!cn&&String(l.Customer||"").trim())cn=String(l.Customer).trim();
+    if(!cp&&String(l.Phone||"").trim())cp=String(l.Phone).trim();
+    if(!sv&&String(l.Vendedor||"").trim())sv=String(l.Vendedor).trim();
+  });
+  var totQ=L.reduce(function(s2,l){return s2+nr(l.Quantity)},0);
+  var totA=L.reduce(function(s2,l){return s2+nr(l.Line_Total)},0);
+  var pm=payMethod(d0.Tarjetas,d0.PrEnvio,d0.Pago2);
+  var pay=pm+(pm==="Transfer"&&String(d0.Pago2||"").trim()?" to "+String(d0.Pago2).trim():"")+(nr(d0.PrEnvio)>0?" (deposit "+fmt(nr(d0.PrEnvio))+")":"");
+  var html='<html><head><title>Ticket '+showDetail.ticket+' '+(showDetail.store||"")+'</title><style>'+
+    'body{font-family:Segoe UI,Arial,sans-serif;margin:28px;color:#1e293b}'+
+    'h1{font-size:20px;margin:0 0 4px}p.sub{color:#64748b;font-size:12.5px;margin:0 0 16px}'+
+    'table{border-collapse:collapse;width:100%;font-size:13px}'+
+    'th{text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:#6366f1;border-bottom:2px solid #6366f1;padding:7px 8px}'+
+    'td{padding:7px 8px;border-bottom:1px solid #e2e8f0}tr:nth-child(even) td{background:#f8fafc}'+
+    '.r{text-align:right}.tot td{background:#eef2ff;font-weight:800;border-top:2px solid #6366f1}'+
+    'p.pay{margin-top:14px;font-size:13px;font-weight:600}'+
+    '@media print{body{margin:14px}}'+
+    '</style></head><body>'+
+    '<h1>Sahiba Centro \u2014 Ticket #'+showDetail.ticket+'</h1>'+
+    '<p class="sub">'+(showDetail.store||"")+' \u00b7 '+tkFecha()+(sv?' \u00b7 Sold by '+titleCase(sv):'')+(cn||cp?' \u00b7 Customer: '+(cn?titleCase(cn):"")+(cp?" "+cp:""):'')+'</p>'+
+    '<table><thead><tr><th>#</th><th>Code</th><th>Description</th><th class="r">Qty</th><th class="r">Price</th><th class="r">Total</th></tr></thead><tbody>';
+  L.forEach(function(l,i){
+    html+='<tr><td>'+(i+1)+'</td><td><b>'+(l.Item_Code||"")+'</b></td><td>'+(l.Description||"")+'</td><td class="r">'+fN(nr(l.Quantity))+'</td><td class="r">'+fmt(nr(l.Unit_Price))+'</td><td class="r"><b>'+fmt(nr(l.Line_Total))+'</b></td></tr>';
+  });
+  html+='<tr class="tot"><td colspan="3">TOTAL</td><td class="r">'+fN(totQ)+'</td><td></td><td class="r">'+fmt(totA)+'</td></tr>'+
+    '</tbody></table>'+
+    '<p class="pay">Payment: '+pay+'</p>'+
+    '</body></html>';
+  var w2=window.open("","_blank");
+  if(w2){w2.document.write(html);w2.document.close();setTimeout(function(){w2.print()},500);}
+};
+var ticketXlsx=async function(){
+  if(!detailData||!detailData.length||!showDetail)return;
+  var L=detailData,d0=L[0];
+  var cn="",cp="",sv="";
+  L.forEach(function(l){
+    if(!cn&&String(l.Customer||"").trim())cn=String(l.Customer).trim();
+    if(!cp&&String(l.Phone||"").trim())cp=String(l.Phone).trim();
+    if(!sv&&String(l.Vendedor||"").trim())sv=String(l.Vendedor).trim();
+  });
+  var XL=await loadExcelJS();
+  var wb=new XL.Workbook();
+  var ws=wb.addWorksheet("Ticket "+showDetail.ticket);
+  ws.columns=[{width:14},{width:36},{width:8},{width:10},{width:12},{width:10},{width:12},{width:10}];
+  ws.addRow(["Sahiba Centro - Ticket #"+showDetail.ticket]).font={bold:true,size:14};
+  ws.addRow(["Store: "+(showDetail.store||"")+"   Date: "+tkFecha()+(sv?"   Sold by: "+sv:"")]);
+  if(cn||cp)ws.addRow(["Customer: "+cn+(cp?"   Phone: "+cp:"")]);
+  var pm=payMethod(d0.Tarjetas,d0.PrEnvio,d0.Pago2);
+  ws.addRow(["Payment: "+pm+(pm==="Transfer"&&String(d0.Pago2||"").trim()?" to "+String(d0.Pago2).trim():"")+(nr(d0.PrEnvio)>0?"   Deposit: "+nr(d0.PrEnvio):"")]);
+  ws.addRow([]);
+  var hdr=ws.addRow(["Code","Description","Qty","Price","Total","Cost","Profit","Margin %"]);
+  hdr.font={bold:true};hdr.eachCell(function(c2){c2.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFEEF2FF"}}});
+  L.forEach(function(l){
+    ws.addRow([l.Item_Code||"",l.Description||"",nr(l.Quantity),nr(l.Unit_Price),nr(l.Line_Total),Number(l.Cost)||0,nr(l.Line_Profit),Number(l.Profit_Percentage)||0]);
+  });
+  var totR=ws.addRow(["TOTAL","",L.reduce(function(s2,l){return s2+nr(l.Quantity)},0),"",L.reduce(function(s2,l){return s2+nr(l.Line_Total)},0),"",L.reduce(function(s2,l){return s2+nr(l.Line_Profit)},0),""]);
+  totR.font={bold:true};
+  var buf=await wb.xlsx.writeBuffer();
+  var blob=new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+  downloadBlob(blob,"ticket_"+showDetail.ticket+"_"+String(showDetail.fecha||fd)+".xlsx");
+};
 
 var yfd1=fmtD(yFrom),yfd2=fmtD(yTo);
 var yEn=tab==="yazmin";
@@ -1810,7 +1878,10 @@ tab==="tickets"&&(showDetail?h(Panel,null,
           h("span",{style:{fontSize:10,fontWeight:700,textTransform:"uppercase",letterSpacing:1,color:T.pr}},"Sold by"),
           h("span",{style:{fontWeight:700,fontSize:13}},titleCase(sv)),
           (mapped&&mapped!==sv)?h("span",{style:{fontSize:11,color:T.tt,fontWeight:600}},"\u2192 counts as "+titleCase(mapped)):null):null);
-    })()),
+    })(),
+    detailData&&detailData.length?h("div",{style:{marginLeft:"auto",display:"flex",gap:6}},
+      h("button",{onClick:function(){ticketXlsx()},style:{padding:"7px 14px",borderRadius:10,border:"1px solid "+T.border,background:"rgba(16,185,129,.08)",color:T.gn,fontSize:11.5,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}},"\u2913 Excel"),
+      h("button",{onClick:function(){ticketPdf()},style:{padding:"7px 14px",borderRadius:10,border:"none",background:"#dc2626",color:"#fff",fontSize:11.5,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}},"\ud83d\udcc4 PDF")):null),
   detailLoading?h(Loading):h(React.Fragment,null,
     h(DT,{columns:[{header:"",render:function(r){var art=r.Item_Code||"";var clean=art.replace(/-.*$/,"");var src=getStyleImg(clean);return src?h("img",{src:src,onClick:function(){openStyleImage(clean)},style:{width:48,height:68,objectFit:"cover",borderRadius:6,cursor:"pointer",transition:"transform .2s",border:"2px solid transparent",boxShadow:"0 1px 3px rgba(0,0,0,.08)"},onMouseEnter:function(e){e.target.style.transform="scale(2)";e.target.style.border="2px solid #818cf8";e.target.style.zIndex="10";e.target.style.position="relative"},onMouseLeave:function(e){e.target.style.transform="";e.target.style.border="2px solid transparent";e.target.style.zIndex="";e.target.style.position=""}}):h("div",{style:{width:48,height:68,background:"#f1f5f9",borderRadius:6,display:"flex",alignItems:"center",justifyContent:"center",fontSize:8,color:"#94a3b8"}},"\u2014")},align:"center"},{header:tr("Code"),key:"Item_Code",mono:true,bold:true,color:function(){return T.pr}},{header:tr("Description"),key:"Description"},{header:tr("Qty"),key:"Quantity",align:"right",mono:true},{header:tr("Price"),align:"right",mono:true,render:function(r){return fmt(nr(r.Unit_Price))}},{header:tr("Total"),align:"right",mono:true,render:function(r){return fmt(nr(r.Line_Total))},color:function(){return T.pu}},{header:"Cost",align:"right",mono:true,render:function(r){return fmt(nr(r.Cost))},color:function(){return T.tt}},{header:"Profit",align:"right",mono:true,render:function(r){return fmt(nr(r.Line_Profit))},color:function(){return T.gn}},{header:"Margin",align:"right",render:function(r){return h(PBadge,{value:nr(r.Profit_Percentage)})}}],data:detailData}),
     detailData&&detailData.length>0&&h("div",{style:{marginTop:16,padding:"14px 20px",background:"linear-gradient(135deg,#f8faff,#fdf2f8)",borderRadius:12,display:"flex",gap:28,fontSize:13.5}},h("span",null,h("strong",null,tr("Total: ")),fmt(detailData.reduce(function(s,l){return s+nr(l.Line_Total)},0))),h("span",{style:{color:T.gn}},h("strong",null,"Profit: "),fmt(detailData.reduce(function(s,l){return s+nr(l.Line_Profit)},0))),h("span",null,h("strong",null,tr("Items: ")),detailData.length),h("span",{style:{display:"flex",alignItems:"center",gap:6}},h("strong",null,tr("Payment: ")),h(PayChip,{t:detailData[0].Tarjetas,pr:detailData[0].PrEnvio,p2:detailData[0].Pago2}),payMethod(detailData[0].Tarjetas,detailData[0].PrEnvio,detailData[0].Pago2)==="Transfer"&&String(detailData[0].Pago2||"").trim()?h("span",{style:{color:T.am,fontWeight:700,textTransform:"uppercase"}},"\u2192 "+String(detailData[0].Pago2).trim()+(nr(detailData[0].PrEnvio)>0?" \u00b7 "+fmt(nr(detailData[0].PrEnvio))+" deposited":"")):null)))
