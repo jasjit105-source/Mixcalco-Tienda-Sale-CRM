@@ -22,6 +22,7 @@ const CASES = [
   ["topItems", SQL.topItems(), { fecha: D }],
   ["deposits", SQL.deposits(), { fecha: D }],
   ["transfersByBank", SQL.transfersByBank(), { fecha: D }],
+  ["transfersByBankDetail", SQL.transfersByBankDetail(), { fecha: D }],
   ["inventory", SQL.inventory(), {}],
   ["yazminTickets", SQL.yazminTickets(), { fecha_inicio: D1, fecha_fin: D2 }],
   ["yazminDaily", SQL.yazminDaily(), { fecha_inicio: D1, fecha_fin: D2 }],
